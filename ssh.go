@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -101,10 +103,11 @@ func startSSHTunnel(cfg SSHConfig, driver, dsn string) (*SSHTunnel, string, erro
 
 	sshAddr := net.JoinHostPort(cfg.Host, cfg.Port)
 	clientCfg := &ssh.ClientConfig{
-		User:            cfg.User,
-		Auth:            []ssh.AuthMethod{authMethod},
-		HostKeyCallback: hostKeyCallback,
-		Timeout:         15 * time.Second,
+		User:              cfg.User,
+		Auth:              []ssh.AuthMethod{authMethod},
+		HostKeyCallback:   hostKeyCallback,
+		HostKeyAlgorithms: preferredHostKeyAlgorithms(hostKeyCallback, sshAddr),
+		Timeout:           15 * time.Second,
 	}
 
 	client, err := ssh.Dial("tcp", sshAddr, clientCfg)
@@ -233,6 +236,41 @@ func buildHostKeyCallback(cfg SSHConfig) (ssh.HostKeyCallback, error) {
 	}
 
 	return nil, errors.New("SSH known_hosts file not found; set SSH_KNOWN_HOSTS or explicitly set SSH_INSECURE_IGNORE_HOST_KEY=true")
+}
+
+func preferredHostKeyAlgorithms(cb ssh.HostKeyCallback, sshAddr string) []string {
+	if cb == nil {
+		return nil
+	}
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil
+	}
+	dummyKey, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		return nil
+	}
+	err = cb(sshAddr, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)}, dummyKey)
+	var keyErr *knownhosts.KeyError
+	if !errors.As(err, &keyErr) || len(keyErr.Want) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(keyErr.Want))
+	algos := make([]string, 0, len(keyErr.Want))
+	for _, want := range keyErr.Want {
+		if want.Key == nil {
+			continue
+		}
+		t := want.Key.Type()
+		if t != "" && !seen[t] {
+			seen[t] = true
+			algos = append(algos, t)
+		}
+	}
+	if len(algos) == 0 {
+		return nil
+	}
+	return algos
 }
 
 func expandHomePath(p string) (string, error) {
