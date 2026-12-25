@@ -57,7 +57,19 @@ func main() {
 	}
 
 	var err error
-	db, err = sql.Open(config.Driver, config.DSN)
+	dsn := config.DSN
+
+	sshCfg := loadSSHConfigFromEnv()
+	if sshCfg.Enabled() {
+		tunnel, rewrittenDSN, tunnelErr := startSSHTunnel(sshCfg, config.Driver, config.DSN)
+		if tunnelErr != nil {
+			log.Fatalf("Failed to establish SSH tunnel: %v", tunnelErr)
+		}
+		defer tunnel.Close()
+		dsn = rewrittenDSN
+	}
+
+	db, err = sql.Open(config.Driver, dsn)
 	if err != nil {
 		log.Fatalf("Failed to open database connection: %v", err)
 	}

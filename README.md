@@ -5,6 +5,7 @@ An MCP (Model Context Protocol) server that enables AI assistants to execute dat
 ## Features
 
 - Supports **MySQL** and **PostgreSQL**
+- Optional **SSH Tunnel** support (password or private key file)
 - Granular access control (READ, CREATE, UPDATE, DELETE, DDL)
 - **Knowledge Base** — provide schema definitions, table relationships, and business context so the AI understands your database structure
 - Communicates via STDIO (standard MCP transport)
@@ -41,6 +42,15 @@ The server is configured entirely through environment variables:
 | `ACTION_DELETE` | Allow DELETE (`true`/`false`) | No (default: `false`) |
 | `ACTION_DDL` | Allow DDL — CREATE TABLE, ALTER, DROP, TRUNCATE, RENAME (`true`/`false`) | No (default: `false`) |
 | `KB_PATH` | Path to knowledge base directory (contains `.md`/`.txt` files) | No |
+| `SSH_HOST` | SSH server hostname/IP to enable remote SSH tunneling | No |
+| `SSH_PORT` | SSH server port | No (default: `22`) |
+| `SSH_USER` | SSH username | Required if `SSH_HOST` is set |
+| `SSH_PASSWORD` | SSH password (used when `SSH_PRIVATE_KEY` is not set) | No |
+| `SSH_PRIVATE_KEY` | Path to SSH private key file (supports `~/`; overrides `SSH_PASSWORD` if both are set) | No |
+| `SSH_KEY_PASSPHRASE` | Passphrase for encrypted SSH private key | No |
+| `SSH_KNOWN_HOSTS` | Path to SSH `known_hosts` file (defaults to `~/.ssh/known_hosts` if present) | No |
+| `SSH_INSECURE_IGNORE_HOST_KEY` | Disable SSH host key verification (`true`/`false`) | No (default: `false`) |
+| `SSH_REMOTE_ADDR` | Override remote DB `host:port` target through SSH (auto-detected from `DB_DSN` if empty) | No |
 
 ### DSN Format
 
@@ -156,6 +166,48 @@ host=localhost port=5432 user=myuser password=mypass dbname=mydb sslmode=disable
         "ACTION_UPDATE": "true",
         "ACTION_DELETE": "false",
         "KB_PATH": "/path/to/knowledge-base"
+      }
+    }
+  }
+}
+```
+
+### With SSH Tunnel (Password)
+
+```json
+{
+  "mcpServers": {
+    "remote-db": {
+      "command": "/path/to/mcp-db",
+      "env": {
+        "DB_DRIVER": "postgres",
+        "DB_DSN": "postgres://app:secret@127.0.0.1:5432/koda?sslmode=disable",
+        "SSH_HOST": "your-server.example.com",
+        "SSH_PORT": "22",
+        "SSH_USER": "ubuntu",
+        "SSH_PASSWORD": "your-ssh-password",
+        "ACTION_READ": "true"
+      }
+    }
+  }
+}
+```
+
+### With SSH Tunnel (Private Key File)
+
+```json
+{
+  "mcpServers": {
+    "remote-db": {
+      "command": "/path/to/mcp-db",
+      "env": {
+        "DB_DRIVER": "postgres",
+        "DB_DSN": "postgres://app:secret@127.0.0.1:5432/koda?sslmode=disable",
+        "SSH_HOST": "your-server.example.com",
+        "SSH_PORT": "22",
+        "SSH_USER": "ubuntu",
+        "SSH_PRIVATE_KEY": "~/.ssh/id_ed25519",
+        "ACTION_READ": "true"
       }
     }
   }
